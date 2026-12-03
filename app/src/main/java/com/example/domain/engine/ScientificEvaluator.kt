@@ -227,7 +227,7 @@ object ScientificEvaluator {
           tokens.add(Token.Operator('^'))
           i++
         }
-        ch == '%' || ch == '!' || ch == '²' -> {
+        ch == '%' || ch == '!' || ch == '²' || ch == '³' -> {
           tokens.add(Token.Postfix(ch))
           i++
         }
@@ -241,6 +241,12 @@ object ScientificEvaluator {
             "e" -> tokens.add(Token.Constant("e"))
             "Ans" -> tokens.add(Token.Constant("Ans"))
             "pi" -> tokens.add(Token.Constant("π"))
+            "log" -> {
+              if (i + 1 < len && input[i] == '₁' && input[i + 1] == '₀') {
+                i += 2
+              }
+              tokens.add(Token.Function("log"))
+            }
             "sin",
             "cos",
             "tan",
@@ -251,7 +257,6 @@ object ScientificEvaluator {
             "cosh",
             "tanh",
             "ln",
-            "log",
             "sqrt",
             "cbrt",
             "exp",
@@ -372,6 +377,7 @@ object ScientificEvaluator {
           when (sym) {
             '%' -> value / 100.0
             '²' -> value * value
+            '³' -> value * value * value
             '!' -> factorial(value)
             else -> throw EvalException("Unknown postfix")
           }

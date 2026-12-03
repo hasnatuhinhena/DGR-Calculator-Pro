@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "PrismCalc"
+rootProject.name = "DGR Calculator Pro"
 
 include(":app")

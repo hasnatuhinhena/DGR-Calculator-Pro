@@ -46,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -75,6 +76,7 @@ fun HistoryPanel(
   onDeleteEntry: (Long) -> Unit,
   onClearUnpinned: () -> Unit,
   onClearAll: () -> Unit,
+  onSearchFocusChanged: (Boolean) -> Unit = {},
   onClose: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
@@ -225,7 +227,10 @@ fun HistoryPanel(
             focusedBorderColor = calcColors.accentCyan,
             unfocusedBorderColor = MaterialTheme.colorScheme.outline,
           ),
-        modifier = Modifier.fillMaxWidth().testTag("history_search_input"),
+        modifier =
+          Modifier.fillMaxWidth()
+            .onFocusChanged { onSearchFocusChanged(it.isFocused) }
+            .testTag("history_search_input"),
       )
 
       Spacer(modifier = Modifier.height(8.dp))

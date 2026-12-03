@@ -2,17 +2,21 @@ package com.example.ui.calculator
 
 import com.example.data.local.CalculationHistoryEntity
 import com.example.domain.engine.AngleMode
+import com.example.domain.engine.CalculatorMode
+import com.example.domain.engine.ScientificEvaluator
 import com.example.domain.engine.ThemeMode
 
 data class CalculatorUiState(
+  val calculatorMode: CalculatorMode = CalculatorMode.GENERAL,
   val expression: String = "",
   val livePreview: String = "",
   val displayResult: String = "0",
   val errorMessage: String? = null,
   val isResultShown: Boolean = false,
-  val isSecondMode: Boolean = false,
   val angleMode: AngleMode = AngleMode.DEG,
   val themeMode: ThemeMode = ThemeMode.DARK,
+  val memoryValue: Double = 0.0,
+  val hasMemory: Boolean = false,
   val ansValue: Double = 0.0,
   val ansFormatted: String = "0",
   val unclosedParentheses: Int = 0,
@@ -20,6 +24,12 @@ data class CalculatorUiState(
   val historySearchQuery: String = "",
   val showPinnedOnly: Boolean = false,
 ) {
+  val memoryFormatted: String
+    get() = ScientificEvaluator.formatNumber(memoryValue)
+
+  val showClearEntry: Boolean
+    get() = expression.isNotEmpty() && !isResultShown
+
   val latestHistoryEntry: CalculationHistoryEntity?
     get() = history.maxByOrNull { it.timestamp }
 

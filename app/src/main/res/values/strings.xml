@@ -1,9 +1,13 @@
 <resources>
-    <string name="app_name">PrismCalc</string>
+    <string name="app_name">DGR Calculator Pro</string>
+    <string name="mode_general">General</string>
+    <string name="mode_scientific">Scientific</string>
     <string name="cd_history_button">Calculation history</string>
-    <string name="cd_theme_button">Switch color theme</string>
+    <string name="cd_theme_dark">Switch to Light Mode</string>
+    <string name="cd_theme_light">Switch to Dark Mode</string>
     <string name="cd_backspace">Backspace</string>
-    <string name="cd_clear">All clear</string>
+    <string name="cd_clear">Clear</string>
+    <string name="cd_all_clear">All clear</string>
     <string name="cd_close_history">Close history</string>
     <string name="cd_clear_history">Clear history</string>
     <string name="cd_delete_entry">Delete calculation</string>
@@ -26,10 +30,7 @@
     <string name="tap_to_use_ans">Use result</string>
     <string name="angle_deg">DEG</string>
     <string name="angle_rad">RAD</string>
-    <string name="second_mode">2nd</string>
+    <string name="memory_indicator">M = %1$s</string>
     <string name="ans_label">Ans = %1$s</string>
     <string name="copied_to_clipboard">Copied %1$s</string>
-    <string name="theme_dark">Dark Mode</string>
-    <string name="theme_light">Light Mode</string>
-    <string name="theme_system">System Theme</string>
 </resources>

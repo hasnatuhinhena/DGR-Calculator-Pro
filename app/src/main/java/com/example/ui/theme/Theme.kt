@@ -112,12 +112,7 @@ fun PrismCalcTheme(
   themeMode: ThemeMode = ThemeMode.DARK,
   content: @Composable () -> Unit,
 ) {
-  val useDarkTheme =
-    when (themeMode) {
-      ThemeMode.DARK -> true
-      ThemeMode.LIGHT -> false
-      ThemeMode.SYSTEM -> isSystemInDarkTheme()
-    }
+  val useDarkTheme = themeMode == ThemeMode.DARK
 
   val colorScheme = if (useDarkTheme) DarkColorScheme else LightColorScheme
   val calculatorColors = if (useDarkTheme) DarkCalculatorColors else LightCalculatorColors

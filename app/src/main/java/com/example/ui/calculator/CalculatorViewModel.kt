@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.local.CalculationHistoryEntity
 import com.example.data.repository.CalculatorRepository
 import com.example.domain.engine.AngleMode
+import com.example.domain.engine.CalculatorMode
 import com.example.domain.engine.EvaluationResult
 import com.example.domain.engine.ScientificEvaluator
 import com.example.domain.engine.ThemeMode
@@ -32,6 +33,7 @@ class CalculatorViewModel(private val repository: CalculatorRepository) : ViewMo
       "cosh(",
       "tanh(",
       "10^(",
+      "log₁₀(",
       "sin(",
       "cos(",
       "tan(",
@@ -40,25 +42,31 @@ class CalculatorViewModel(private val repository: CalculatorRepository) : ViewMo
       "ln(",
       "Ans",
       "√(",
+      "∛(",
     )
 
   init {
     viewModelScope.launch {
       combine(
           repository.historyFlow,
+          repository.calculatorModeFlow,
           repository.angleModeFlow,
           repository.themeModeFlow,
-        ) { history, angleMode, themeMode ->
-          Triple(history, angleMode, themeMode)
+          repository.memoryFlow,
+        ) { history, calculatorMode, angleMode, themeMode, memory ->
+          CombinedPrefs(history, calculatorMode, angleMode, themeMode, memory.value, memory.hasMemory)
         }
-        .collect { (history, angleMode, themeMode) ->
-          val latest = history.maxByOrNull { it.timestamp }
+        .collect { prefs ->
+          val latest = prefs.history.maxByOrNull { it.timestamp }
           _uiState.update { current ->
             val updated =
               current.copy(
-                history = history,
-                angleMode = angleMode,
-                themeMode = themeMode,
+                history = prefs.history,
+                calculatorMode = prefs.calculatorMode,
+                angleMode = prefs.angleMode,
+                themeMode = prefs.themeMode,
+                memoryValue = prefs.memoryValue,
+                hasMemory = prefs.hasMemory,
                 ansValue =
                   if (current.ansFormatted == "0" && latest != null && current.expression.isEmpty()) {
                     latest.numericResult
@@ -76,6 +84,21 @@ class CalculatorViewModel(private val repository: CalculatorRepository) : ViewMo
           }
         }
     }
+  }
+
+  private data class CombinedPrefs(
+    val history: List<CalculationHistoryEntity>,
+    val calculatorMode: CalculatorMode,
+    val angleMode: AngleMode,
+    val themeMode: ThemeMode,
+    val memoryValue: Double,
+    val hasMemory: Boolean,
+  )
+
+  fun onSelectMode(mode: CalculatorMode) {
+    if (_uiState.value.calculatorMode == mode) return
+    _uiState.update { state -> state.copy(calculatorMode = mode) }
+    viewModelScope.launch { repository.setCalculatorMode(mode) }
   }
 
   fun onDigit(digit: String) {
@@ -143,7 +166,9 @@ class CalculatorViewModel(private val repository: CalculatorRepository) : ViewMo
           last in binaryOperators -> {
             if (op == "−" && (last == '×' || last == '÷' || last == '^')) {
               "$base−"
-            } else if (base.length >= 2 && last == '−' && base[base.length - 2] in setOf('×', '÷', '^', '(')) {
+            } else if (
+              base.length >= 2 && last == '−' && base[base.length - 2] in setOf('×', '÷', '^', '(')
+            ) {
               if (op == "−") base else base.dropLast(2) + op
             } else if (base == "−" && op != "−") {
               base
@@ -171,27 +196,6 @@ class CalculatorViewModel(private val repository: CalculatorRepository) : ViewMo
       recomputePreview(
         state.copy(
           expression = newExpr,
-          isResultShown = false,
-          errorMessage = null,
-        )
-      )
-    }
-  }
-
-  fun onNthRoot() {
-    _uiState.update { state ->
-      val base =
-        if (state.isResultShown) {
-          if (state.errorMessage != null) "" else state.displayResult
-        } else {
-          state.expression
-        }
-      if (base.isEmpty() || base.last() in binaryOperators || base.last() == '(') {
-        return@update state
-      }
-      recomputePreview(
-        state.copy(
-          expression = "${base}^(1÷",
           isResultShown = false,
           errorMessage = null,
         )
@@ -243,7 +247,14 @@ class CalculatorViewModel(private val repository: CalculatorRepository) : ViewMo
       if (base.isEmpty()) return@update state
       val last = base.last()
       val validPredecessor =
-        last.isDigit() || last == ')' || last == 'π' || last == 'e' || last == '%' || last == '!' || last == '²' ||
+        last.isDigit() ||
+          last == ')' ||
+          last == 'π' ||
+          last == 'e' ||
+          last == '%' ||
+          last == '!' ||
+          last == '²' ||
+          last == '³' ||
           base.endsWith("Ans")
       if (!validPredecessor) return@update state
 
@@ -288,28 +299,6 @@ class CalculatorViewModel(private val repository: CalculatorRepository) : ViewMo
     }
   }
 
-  fun onExponentEE() {
-    _uiState.update { state ->
-      val base =
-        if (state.isResultShown) {
-          if (state.errorMessage != null) "" else state.displayResult
-        } else {
-          state.expression
-        }
-      if (base.isEmpty() || !base.last().isDigit()) return@update state
-      val segment = trailingNumberSegment(base)
-      if (segment.contains('E')) return@update state
-
-      recomputePreview(
-        state.copy(
-          expression = "${base}E",
-          isResultShown = false,
-          errorMessage = null,
-        )
-      )
-    }
-  }
-
   fun onToggleSign() {
     _uiState.update { state ->
       if (state.isResultShown && state.errorMessage == null) {
@@ -340,12 +329,16 @@ class CalculatorViewModel(private val repository: CalculatorRepository) : ViewMo
         when {
           expr == "−" -> ""
           expr.endsWith("(−") -> expr.dropLast(2)
-          expr.endsWith("−") && expr.length >= 2 && expr[expr.length - 2] in setOf('×', '÷', '^', '(') ->
-            expr.dropLast(1)
+          expr.endsWith("−") &&
+            expr.length >= 2 &&
+            expr[expr.length - 2] in setOf('×', '÷', '^', '(') -> expr.dropLast(1)
           else -> {
-            // Find start of trailing number/Ans/constant
             val idx = findTrailingOperandStart(expr)
-            if (idx > 0 && expr[idx - 1] == '−' && (idx == 1 || expr[idx - 2] in setOf('(', '×', '÷', '^'))) {
+            if (
+              idx > 0 &&
+                expr[idx - 1] == '−' &&
+                (idx == 1 || expr[idx - 2] in setOf('(', '×', '÷', '^'))
+            ) {
               expr.removeRange(idx - 1, idx)
             } else if (idx == 0 && expr.startsWith("−")) {
               expr.drop(1)
@@ -461,31 +454,81 @@ class CalculatorViewModel(private val repository: CalculatorRepository) : ViewMo
     }
   }
 
+  fun onMemoryClear() {
+    _uiState.update { it.copy(memoryValue = 0.0, hasMemory = false) }
+    viewModelScope.launch { repository.setMemory(0.0, false) }
+  }
+
+  fun onMemoryRecall() {
+    val state = _uiState.value
+    if (!state.hasMemory) return
+    val formattedMem = state.memoryFormatted
+    _uiState.update { current ->
+      val base = if (current.isResultShown) "" else current.expression
+      val toAppend =
+        if (formattedMem.startsWith("-") && base.isNotEmpty()) {
+          "(−${formattedMem.drop(1)})"
+        } else {
+          formattedMem.replace('-', '−')
+        }
+      recomputePreview(
+        current.copy(
+          expression = "$base$toAppend",
+          isResultShown = false,
+          errorMessage = null,
+        )
+      )
+    }
+  }
+
+  fun onMemoryAdd() {
+    val currentValue = resolveActiveNumericValue() ?: return
+    val nextMemory = _uiState.value.memoryValue + currentValue
+    _uiState.update { it.copy(memoryValue = nextMemory, hasMemory = true) }
+    viewModelScope.launch { repository.setMemory(nextMemory, true) }
+  }
+
+  fun onMemorySubtract() {
+    val currentValue = resolveActiveNumericValue() ?: return
+    val nextMemory = _uiState.value.memoryValue - currentValue
+    _uiState.update { it.copy(memoryValue = nextMemory, hasMemory = true) }
+    viewModelScope.launch { repository.setMemory(nextMemory, true) }
+  }
+
+  private fun resolveActiveNumericValue(): Double? {
+    val state = _uiState.value
+    if (state.isResultShown) {
+      if (state.errorMessage != null) return null
+      return state.displayResult.replace('−', '-').toDoubleOrNull() ?: state.ansValue
+    }
+    if (state.expression.isEmpty()) {
+      return state.displayResult.replace('−', '-').toDoubleOrNull()
+    }
+    return when (
+      val eval =
+        ScientificEvaluator.evaluate(
+          rawExpression = state.expression,
+          angleMode = state.angleMode,
+          ansValue = state.ansValue,
+          autoCloseParens = true,
+        )
+    ) {
+      is EvaluationResult.Success -> eval.value
+      is EvaluationResult.Error -> null
+    }
+  }
+
   fun onToggleAngleMode() {
     val nextMode = if (_uiState.value.angleMode == AngleMode.DEG) AngleMode.RAD else AngleMode.DEG
-    _uiState.update { state ->
-      recomputePreview(state.copy(angleMode = nextMode))
-    }
+    _uiState.update { state -> recomputePreview(state.copy(angleMode = nextMode)) }
     viewModelScope.launch { repository.setAngleMode(nextMode) }
   }
 
-  fun onToggleSecondMode() {
-    _uiState.update { state -> state.copy(isSecondMode = !state.isSecondMode) }
-  }
-
-  fun onCycleThemeMode() {
+  fun onToggleTheme() {
     val nextTheme =
-      when (_uiState.value.themeMode) {
-        ThemeMode.DARK -> ThemeMode.LIGHT
-        ThemeMode.LIGHT -> ThemeMode.SYSTEM
-        ThemeMode.SYSTEM -> ThemeMode.DARK
-      }
-    onSelectThemeMode(nextTheme)
-  }
-
-  fun onSelectThemeMode(mode: ThemeMode) {
-    _uiState.update { state -> state.copy(themeMode = mode) }
-    viewModelScope.launch { repository.setThemeMode(mode) }
+      if (_uiState.value.themeMode == ThemeMode.DARK) ThemeMode.LIGHT else ThemeMode.DARK
+    _uiState.update { state -> state.copy(themeMode = nextTheme) }
+    viewModelScope.launch { repository.setThemeMode(nextTheme) }
   }
 
   fun onRecallExpression(entry: CalculationHistoryEntity) {
@@ -504,9 +547,10 @@ class CalculatorViewModel(private val repository: CalculatorRepository) : ViewMo
   fun onInsertHistoryResult(entry: CalculationHistoryEntity) {
     _uiState.update { state ->
       val base = if (state.isResultShown) "" else state.expression
+      val formatted = entry.result.replace('-', '−')
       recomputePreview(
         state.copy(
-          expression = "$base${entry.result}",
+          expression = "$base$formatted",
           isResultShown = false,
           errorMessage = null,
         )
@@ -556,7 +600,11 @@ class CalculatorViewModel(private val repository: CalculatorRepository) : ViewMo
           )
       ) {
         is EvaluationResult.Success -> {
-          if (eval.formatted == expr || eval.formatted == expr.replace('−', '-')) "" else eval.formatted
+          if (eval.formatted == expr || eval.formatted == expr.replace('−', '-')) {
+            ""
+          } else {
+            eval.formatted
+          }
         }
         is EvaluationResult.Error -> ""
       }
@@ -567,7 +615,6 @@ class CalculatorViewModel(private val repository: CalculatorRepository) : ViewMo
   private fun appendDigit(expr: String, digit: String): String {
     if (expr.isEmpty()) return digit
     val segment = trailingNumberSegment(expr)
-    // Replace isolated leading zero like "0" or "+0" with new digit
     if (segment == "0") {
       return expr.dropLast(1) + digit
     }

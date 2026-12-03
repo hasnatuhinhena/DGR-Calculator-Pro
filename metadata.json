@@ -1,5 +1,5 @@
 {
-  "name": "PrismCalc",
+  "name": "DGR Calculator Pro",
   "description": "Scientific calculator with trigonometric, logarithmic, and power functions, persistent calculation history, and a dark mode theme.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

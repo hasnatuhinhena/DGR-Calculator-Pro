@@ -3,10 +3,10 @@ package com.example
 import com.example.domain.engine.AngleMode
 import com.example.domain.engine.EvaluationResult
 import com.example.domain.engine.ScientificEvaluator
+import kotlin.math.PI
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.PI
 
 class ScientificEvaluatorTest {
 
@@ -20,6 +20,13 @@ class ScientificEvaluatorTest {
     val result = ScientificEvaluator.evaluate(expr, mode)
     assertTrue("Expected Error for '$expr', got $result", result is EvaluationResult.Error)
     return (result as EvaluationResult.Error).message
+  }
+
+  @Test
+  fun `floating point precision cleanup`() {
+    assertEquals("0.3", eval("0.1+0.2"))
+    assertEquals("0.1", eval("1.0−0.9"))
+    assertEquals("3.6", eval("1.2×3"))
   }
 
   @Test
@@ -47,11 +54,14 @@ class ScientificEvaluatorTest {
   }
 
   @Test
-  fun `logarithms powers factorials and implicit multiplication`() {
+  fun `logarithms powers roots factorials and implicit multiplication`() {
     assertEquals("2", eval("log(100)"))
+    assertEquals("3", eval("log₁₀(1000)"))
     assertEquals("1", eval("ln(e)"))
     assertEquals("3", eval("√(9)"))
+    assertEquals("-2", eval("∛(−8)"))
     assertEquals("25", eval("5²"))
+    assertEquals("125", eval("5³"))
     assertEquals("120", eval("5!"))
     assertEquals("0.5", eval("50%"))
     assertEquals("1.5", eval("3sin(30)", AngleMode.DEG))
@@ -71,6 +81,7 @@ class ScientificEvaluatorTest {
     assertEquals("Divide by zero", evalError("5÷0"))
     assertEquals("Domain error", evalError("√(−4)"))
     assertEquals("Domain error", evalError("ln(0)"))
+    assertEquals("Domain error", evalError("log(−5)"))
     assertEquals("Domain error", evalError("asin(2)"))
     assertEquals("Undefined", evalError("tan(90)", AngleMode.DEG))
     assertEquals("Domain error", evalError("2.5!"))
